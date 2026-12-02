@@ -196,6 +196,7 @@ func Middleware(config Config) func(http.Handler) http.Handler {
 
 				// Store SubjectContext in context using the auth package helper
 				ctx = auth.SetSubjectContext(ctx, subjectCtx)
+				notifyObserver(ctx, config, subjectCtx)
 
 				config.Logger.Debug("JWT authentication successful with subject resolution",
 					"path", r.URL.Path,
@@ -268,4 +269,16 @@ func validateClaims(claims jwt.MapClaims, config Config) error {
 	}
 
 	return nil
+}
+
+func notifyObserver(ctx context.Context, config Config, subject *auth.SubjectContext) {
+	if config.Observer == nil {
+		return
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			config.Logger.Error("Subject observer panicked", "panic", r)
+		}
+	}()
+	config.Observer.Observe(ctx, subject)
 }

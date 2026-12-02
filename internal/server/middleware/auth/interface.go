@@ -26,6 +26,12 @@ type SubjectContext struct {
 	EntitlementValues []string // The entitlement values extracted from the claim
 }
 
+// SubjectObserver is told about every successfully authenticated subject. It must return
+// quickly and must not affect the request.
+type SubjectObserver interface {
+	Observe(ctx context.Context, subject *SubjectContext)
+}
+
 // Middleware defines the interface that all authentication middlewares must implement
 type Middleware interface {
 	// Handler returns an HTTP middleware handler that:

@@ -1,0 +1,85 @@
+// Copyright 2026 The OpenChoreo Authors
+// SPDX-License-Identifier: Apache-2.0
+
+package usagelog
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"github.com/openchoreo/openchoreo/internal/server/middleware/auth"
+	apilogger "github.com/openchoreo/openchoreo/internal/server/middleware/logger"
+)
+
+func newBufferLogger() (*slog.Logger, *bytes.Buffer) {
+	buf := &bytes.Buffer{}
+	return slog.New(slog.NewJSONHandler(buf, nil)), buf
+}
+
+func lines(buf *bytes.Buffer) []map[string]any {
+	var out []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			panic(err)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func TestObserveWritesOneLineWithActorFields(t *testing.T) {
+	base, buf := newBufferLogger()
+	l := New(base, "openchoreo-api", "rest")
+
+	l.Observe(context.Background(), &auth.SubjectContext{ID: "user-1", Issuer: "https://idp", Type: "user"})
+
+	got := lines(buf)
+	if len(got) != 1 {
+		t.Fatalf("lines = %d, want 1", len(got))
+	}
+	want := map[string]string{
+		"msg": Message, "actor_id": "user-1", "actor_issuer": "https://idp", "actor_type": "user",
+		"surface": "rest", "producer": "openchoreo-api",
+	}
+	for k, v := range want {
+		if got[0][k] != v {
+			t.Errorf("%s = %v, want %v", k, got[0][k], v)
+		}
+	}
+}
+
+func TestObserveUsesRequestLoggerFromContext(t *testing.T) {
+	base, baseBuf := newBufferLogger()
+	reqLogger, reqBuf := newBufferLogger()
+	ctx := apilogger.WithLogger(context.Background(), reqLogger.With("request_id", "req-123"))
+
+	New(base, "observer", "mcp").Observe(ctx, &auth.SubjectContext{ID: "u", Type: "user"})
+
+	if baseBuf.Len() != 0 {
+		t.Fatal("line must go to the request logger, not the base logger")
+	}
+	got := lines(reqBuf)
+	if len(got) != 1 || got[0]["request_id"] != "req-123" || got[0]["surface"] != "mcp" {
+		t.Fatalf("unexpected line: %v", got)
+	}
+}
+
+func TestObserveIgnoresEmptySubject(t *testing.T) {
+	base, buf := newBufferLogger()
+	l := New(base, "openchoreo-api", "rest")
+
+	l.Observe(context.Background(), nil)
+	l.Observe(context.Background(), &auth.SubjectContext{Issuer: "https://idp"})
+
+	if buf.Len() != 0 {
+		t.Fatalf("expected no output, got %s", buf.String())
+	}
+}

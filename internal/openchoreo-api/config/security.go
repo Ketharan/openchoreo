@@ -11,6 +11,7 @@ import (
 
 	"github.com/openchoreo/openchoreo/internal/authz"
 	"github.com/openchoreo/openchoreo/internal/config"
+	"github.com/openchoreo/openchoreo/internal/server/middleware/auth"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/auth/jwt"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/auth/subject"
 )
@@ -150,7 +151,9 @@ func (c *JWTConfig) Validate(path *config.Path) config.ValidationErrors {
 // ToJWTMiddlewareConfig converts to the JWT middleware library config.
 // The oidc parameter provides issuer and JWKS URL from identity configuration.
 // The securityEnabled parameter propagates the top-level security.enabled flag.
-func (c *JWTConfig) ToJWTMiddlewareConfig(oidc *OIDCConfig, logger *slog.Logger, resolver *jwt.Resolver, securityEnabled bool) jwt.Config {
+func (c *JWTConfig) ToJWTMiddlewareConfig(
+	oidc *OIDCConfig, logger *slog.Logger, resolver *jwt.Resolver, securityEnabled bool, observer auth.SubjectObserver,
+) jwt.Config {
 	return jwt.Config{
 		Disabled:                     !securityEnabled,
 		JWKSURL:                      oidc.JWKSURL,
@@ -160,6 +163,7 @@ func (c *JWTConfig) ToJWTMiddlewareConfig(oidc *OIDCConfig, logger *slog.Logger,
 		ValidateAudiences:            c.Audiences,
 		ClockSkew:                    c.ClockSkew,
 		Detector:                     resolver,
+		Observer:                     observer,
 		Logger:                       logger,
 	}
 }

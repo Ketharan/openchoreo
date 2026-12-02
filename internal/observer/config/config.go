@@ -51,6 +51,7 @@ type Config struct {
 	UIDResolver      UIDResolverConfig      `koanf:"uid_resolver"`
 	CORS             CORSConfig             `koanf:"cors"`
 	LogLevel         string                 `koanf:"loglevel"`
+	UsageLog         UsageLogConfig         `koanf:"usage_log"`
 	// Audit defines audit logging settings. Loaded from the audit: key of the
 	// same supplementary YAML file auth.subject_types comes from — see
 	// loadAuditConfig — since audit.policies is a nested list the flat
@@ -96,6 +97,11 @@ type ServerConfig struct {
 // CORSConfig holds CORS configuration
 type CORSConfig struct {
 	AllowedOrigins []string `koanf:"allowed.origins"`
+}
+
+// UsageLogConfig controls the USAGE-LOG line written for each authenticated request.
+type UsageLogConfig struct {
+	Enabled bool `koanf:"enabled"`
 }
 
 // AuthConfig holds authentication configuration
@@ -303,6 +309,7 @@ func Load() (*Config, error) {
 		"DELIVERY_INSIGHTS_INCIDENT_LOOKBACK":       "deliveryinsights.aggregation.incident.lookback",
 		"AUTHZ_DISABLED":                            "authz.disabled",
 		"LOG_LEVEL":                                 "loglevel",
+		"USAGE_LOG_ENABLED":                         "usage_log.enabled",
 		"PORT":                                      "server.port",           // Common alias
 		"INTERNAL_PORT":                             "server.internal.port",  // Common alias
 		"JWT_SECRET":                                "auth.jwt.secret",       // Common alias
@@ -535,7 +542,8 @@ func getDefaults() map[string]interface{} {
 			"timeout":                  "30s",
 			"max.auth.retry":           2,
 		},
-		"loglevel": "info",
+		"loglevel":          "info",
+		"usage_log.enabled": true,
 	}
 }
 

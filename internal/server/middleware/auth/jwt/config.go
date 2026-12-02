@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/openchoreo/openchoreo/internal/server/middleware/auth"
 )
 
 // Config holds the configuration for JWT authentication middleware
@@ -85,6 +87,9 @@ type Config struct {
 	// If provided, the middleware will resolve SubjectContext and store it in the request context
 	// If not provided, only token and claims will be stored in the context
 	Detector *Resolver
+	// Observer is called with the resolved SubjectContext after successful authentication.
+	// Optional; ignored when Detector is nil.
+	Observer auth.SubjectObserver
 }
 
 // setDefaults sets default values for unspecified config fields

@@ -43,6 +43,7 @@ import (
 	"github.com/openchoreo/openchoreo/internal/server/middleware"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/audit"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/auth"
+	"github.com/openchoreo/openchoreo/internal/server/middleware/auth/usagelog"
 	apilogger "github.com/openchoreo/openchoreo/internal/server/middleware/logger"
 	mcpmiddleware "github.com/openchoreo/openchoreo/internal/server/middleware/mcp"
 	"github.com/openchoreo/openchoreo/internal/version"
@@ -195,8 +196,9 @@ func main() {
 	openapiHandler := openapihandlers.New(services, logger.With("component", "openapi-handlers"), &cfg)
 	strictHandler := gen.NewStrictHandler(openapiHandler, nil)
 
-	// Initialize JWT middleware
-	jwtMiddleware := openapihandlers.InitJWTMiddleware(&cfg, logger)
+	// Initialize JWT middleware, one instance per surface so the usage log can name it
+	jwtMiddleware := openapihandlers.InitJWTMiddleware(&cfg, logger, usageObserver(&cfg, logger, "rest"))
+	mcpJWTMiddleware := openapihandlers.InitJWTMiddleware(&cfg, logger, usageObserver(&cfg, logger, "mcp"))
 
 	// Initialize middlewares for OpenAPI handler
 	authMiddleware := auth.OpenAPIAuth(jwtMiddleware, gen.BearerAuthScopes)
@@ -249,7 +251,7 @@ func main() {
 			logger.Error("Failed to build MCP HTTP server", slog.Any("error", err))
 			os.Exit(1)
 		}
-		mcpHandler := middleware.Chain(mcpLoggerMw, mcpAuth401Mw, jwtMiddleware)(mcpServer)
+		mcpHandler := middleware.Chain(mcpLoggerMw, mcpAuth401Mw, mcpJWTMiddleware)(mcpServer)
 
 		baseMux.Handle("/mcp", mcpHandler)
 	}
@@ -495,4 +497,11 @@ func setupRuntime(
 	}
 
 	return rt, nil
+}
+
+func usageObserver(cfg *config.Config, logger *slog.Logger, surface string) auth.SubjectObserver {
+	if !cfg.UsageLog.Enabled {
+		return nil
+	}
+	return usagelog.New(logger, "openchoreo-api", surface)
 }

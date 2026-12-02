@@ -381,7 +381,7 @@ func TestJWTConfig_ToJWTMiddlewareConfig_DisabledPropagation(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		result := cfg.ToJWTMiddlewareConfig(oidc, nil, nil, tt.securityEnabled)
+		result := cfg.ToJWTMiddlewareConfig(oidc, nil, nil, tt.securityEnabled, nil)
 		if result.Disabled != tt.wantDisabled {
 			t.Errorf("securityEnabled=%v: expected Disabled=%v, got %v",
 				tt.securityEnabled, tt.wantDisabled, result.Disabled)

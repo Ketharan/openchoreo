@@ -41,6 +41,7 @@ import (
 	"github.com/openchoreo/openchoreo/internal/server/middleware/audit"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/auth"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/auth/jwt"
+	"github.com/openchoreo/openchoreo/internal/server/middleware/auth/usagelog"
 	apilogger "github.com/openchoreo/openchoreo/internal/server/middleware/logger"
 	mcpmiddleware "github.com/openchoreo/openchoreo/internal/server/middleware/mcp"
 	"github.com/openchoreo/openchoreo/pkg/mcp/mcpaudit"
@@ -344,8 +345,14 @@ func main() {
 	}
 	auditMiddlewareConfig := cfg.Audit.MiddlewareConfig()
 
-	// Initialize JWT middleware
-	jwtAuth := initJWTMiddleware(cfg, logger)
+	// Initialize JWT middleware, one instance per surface so the usage log can name it
+	var restObserver, mcpObserver auth.SubjectObserver
+	if cfg.UsageLog.Enabled {
+		restObserver = usagelog.New(logger, "observer", "rest")
+		mcpObserver = usagelog.New(logger, "observer", "mcp")
+	}
+	jwtAuth := initJWTMiddleware(cfg, logger, restObserver)
+	mcpJWTAuth := initJWTMiddleware(cfg, logger, mcpObserver)
 
 	// ===== Non-spec routes =====
 	//
@@ -398,7 +405,7 @@ func main() {
 	// two generated-route composers — main.go supplies dependencies only.
 	mcpMiddlewares, err := apihandler.MCPMiddlewares(apihandler.MCPMiddlewareOptions{
 		Auth401: initMCPMiddleware(logger),
-		JWTAuth: jwtAuth,
+		JWTAuth: mcpJWTAuth,
 	})
 	if err != nil {
 		logger.Error("Failed to build MCP middlewares", "error", err)
@@ -783,7 +790,9 @@ func createBootstrapLogger() *slog.Logger {
 }
 
 // initJWTMiddleware initializes the JWT authentication middleware with configuration from environment
-func initJWTMiddleware(cfg *config.Config, logger *slog.Logger) func(http.Handler) http.Handler {
+func initJWTMiddleware(
+	cfg *config.Config, logger *slog.Logger, observer auth.SubjectObserver,
+) func(http.Handler) http.Handler {
 	jwtDisabled := !jwtEnabled()
 	jwksURL := os.Getenv(apiconfig.EnvJWKSURL)
 	jwtIssuer := os.Getenv(apiconfig.EnvJWTIssuer)
@@ -816,6 +825,7 @@ func initJWTMiddleware(cfg *config.Config, logger *slog.Logger) func(http.Handle
 		ValidateAudiences:            jwtAudiences,
 		JWKSURLTLSInsecureSkipVerify: jwksURLTLSInsecureSkipVerify,
 		Detector:                     detector,
+		Observer:                     observer,
 		Logger:                       logger,
 	}
 

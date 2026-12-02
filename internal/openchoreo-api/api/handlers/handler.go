@@ -14,6 +14,7 @@ import (
 	"github.com/openchoreo/openchoreo/internal/openchoreo-api/config"
 	"github.com/openchoreo/openchoreo/internal/openchoreo-api/services/handlerservices"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/audit"
+	"github.com/openchoreo/openchoreo/internal/server/middleware/auth"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/auth/jwt"
 	apilogger "github.com/openchoreo/openchoreo/internal/server/middleware/logger"
 )
@@ -38,7 +39,7 @@ func New(svc *handlerservices.Services, logger *slog.Logger, cfg *config.Config)
 }
 
 // InitJWTMiddleware initializes the JWT authentication middleware from the unified configuration.
-func InitJWTMiddleware(cfg *config.Config, logger *slog.Logger) func(http.Handler) http.Handler {
+func InitJWTMiddleware(cfg *config.Config, logger *slog.Logger, observer auth.SubjectObserver) func(http.Handler) http.Handler {
 	jwtCfg := &cfg.Security.Authentication.JWT
 
 	// Create OAuth2 user type resolver from configuration
@@ -53,7 +54,7 @@ func InitJWTMiddleware(cfg *config.Config, logger *slog.Logger) func(http.Handle
 		}
 	}
 
-	return jwt.Middleware(jwtCfg.ToJWTMiddlewareConfig(&cfg.Identity.OIDC, logger, resolver, cfg.Security.Enabled))
+	return jwt.Middleware(jwtCfg.ToJWTMiddlewareConfig(&cfg.Identity.OIDC, logger, resolver, cfg.Security.Enabled, observer))
 }
 
 // OpenAPIMiddlewareOptions carries the dependencies OpenAPIMiddlewares needs.

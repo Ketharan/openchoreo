@@ -34,6 +34,8 @@ type Config struct {
 	Audit AuditConfig `koanf:"audit"`
 	// RemoteConnect defines the `occ remote` resolve endpoint settings.
 	RemoteConnect RemoteConnectConfig `koanf:"remote_connect"`
+	// UsageLog defines the per-request usage log line settings.
+	UsageLog UsageLogConfig `koanf:"usage_log"`
 
 	// ResourceTree defines how the release resource tree walks from a root
 	// workload resource down to its children.
@@ -52,6 +54,7 @@ func Defaults() Config {
 		ClusterGateway:   ClusterGatewayDefaults(),
 		Audit:            AuditDefaults(),
 		RemoteConnect:    RemoteConnectDefaults(),
+		UsageLog:         UsageLogDefaults(),
 		ResourceTree:     ResourceTreeDefaults(),
 	}
 }
@@ -129,6 +132,7 @@ func (c *Config) Validate() error {
 	errs = append(errs, c.Audit.Validate(
 		coreconfig.NewPath("audit"), auditconfig.NewVocabulary(apiaudit.GetOperations()), c.Security.KnownActorTypes())...)
 	errs = append(errs, c.RemoteConnect.Validate(coreconfig.NewPath("remote_connect"))...)
+	errs = append(errs, c.UsageLog.Validate(coreconfig.NewPath("usage_log"))...)
 	errs = append(errs, c.ResourceTree.Validate(coreconfig.NewPath("resource_tree"))...)
 	errs = append(errs, c.SecretManagement.Validate(coreconfig.NewPath("secret_management"))...)
 
