@@ -345,14 +345,8 @@ func main() {
 	}
 	auditMiddlewareConfig := cfg.Audit.MiddlewareConfig()
 
-	// Initialize JWT middleware, one instance per surface so the usage log can name it
-	var restObserver, mcpObserver auth.SubjectObserver
-	if cfg.UsageLog.Enabled {
-		restObserver = usagelog.New(logger, "observer", "rest")
-		mcpObserver = usagelog.New(logger, "observer", "mcp")
-	}
-	jwtAuth := initJWTMiddleware(cfg, logger, restObserver)
-	mcpJWTAuth := initJWTMiddleware(cfg, logger, mcpObserver)
+	// Initialize JWT middleware
+	jwtAuth := initJWTMiddleware(cfg, logger, usageObserver(cfg, logger))
 
 	// ===== Non-spec routes =====
 	//
@@ -405,7 +399,7 @@ func main() {
 	// two generated-route composers — main.go supplies dependencies only.
 	mcpMiddlewares, err := apihandler.MCPMiddlewares(apihandler.MCPMiddlewareOptions{
 		Auth401: initMCPMiddleware(logger),
-		JWTAuth: mcpJWTAuth,
+		JWTAuth: jwtAuth,
 	})
 	if err != nil {
 		logger.Error("Failed to build MCP middlewares", "error", err)
@@ -925,4 +919,14 @@ func mcpOAuthScopes() []string {
 		return []string{"openid", "profile", "email"}
 	}
 	return fields
+}
+
+func usageObserver(cfg *config.Config, logger *slog.Logger) auth.SubjectObserver {
+	if !cfg.UsageLog.Enabled {
+		return nil
+	}
+	if len(cfg.Auth.SubjectTypes) == 0 {
+		logger.Warn("Usage log enabled without auth.subject_types; lines will carry actor_type=unknown")
+	}
+	return usagelog.New(logger, "observer")
 }

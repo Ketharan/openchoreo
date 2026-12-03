@@ -87,8 +87,8 @@ type Config struct {
 	// If provided, the middleware will resolve SubjectContext and store it in the request context
 	// If not provided, only token and claims will be stored in the context
 	Detector *Resolver
-	// Observer is called with the resolved SubjectContext after successful authentication.
-	// Optional; ignored when Detector is nil.
+	// Observer is called after successful authentication with the resolved SubjectContext,
+	// or with only the token's subject and issuer when Detector is nil. Optional.
 	Observer auth.SubjectObserver
 }
 

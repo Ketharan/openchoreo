@@ -206,6 +206,7 @@ func Middleware(config Config) func(http.Handler) http.Handler {
 					"entitlement_claim", subjectCtx.EntitlementClaim,
 				)
 			} else {
+				notifyObserver(ctx, config, subjectFromClaims(claims))
 				config.Logger.Debug("JWT authentication successful",
 					"path", r.URL.Path,
 					"method", r.Method,
@@ -281,4 +282,12 @@ func notifyObserver(ctx context.Context, config Config, subject *auth.SubjectCon
 		}
 	}()
 	config.Observer.Observe(ctx, subject)
+}
+
+// subjectFromClaims is what an observer sees when no Resolver is configured: the token's
+// subject and issuer, with no type. It is never stored in the request context.
+func subjectFromClaims(claims jwt.MapClaims) *auth.SubjectContext {
+	sub, _ := claims["sub"].(string)
+	iss, _ := claims["iss"].(string)
+	return &auth.SubjectContext{ID: sub, Issuer: iss}
 }

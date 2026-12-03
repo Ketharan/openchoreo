@@ -566,6 +566,17 @@ observer:
 
   # @schema
   # type: object
+  # description: Per-request USAGE-LOG line (actor id, issuer, type, surface) used to count distinct users from the component logs.
+  # @schema
+  usageLog:
+    # @schema
+    # type: boolean
+    # description: Write the USAGE-LOG line for each authenticated request.
+    # default: true
+    # @schema
+    enabled: true
+  # @schema
+  # type: object
   # description: Audit logging configuration
   # @schema
   audit:

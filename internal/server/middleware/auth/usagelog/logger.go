@@ -8,37 +8,69 @@ package usagelog
 import (
 	"context"
 	"log/slog"
+	"net/http"
 
+	"github.com/openchoreo/openchoreo/internal/server/middleware/audit"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/auth"
 	apilogger "github.com/openchoreo/openchoreo/internal/server/middleware/logger"
 )
 
 const Message = "USAGE-LOG"
 
+type surfaceKey struct{}
+
+// WithSurface marks every request passing through it as arriving on the given surface.
+// Requests without a mark are logged as REST.
+func WithSurface(s audit.Surface) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), surfaceKey{}, s)))
+		})
+	}
+}
+
+func surfaceFrom(ctx context.Context) audit.Surface {
+	if s, ok := ctx.Value(surfaceKey{}).(audit.Surface); ok && s != "" {
+		return s
+	}
+	return audit.SurfaceREST
+}
+
 type Logger struct {
 	base     *slog.Logger
 	producer string
-	surface  string
 }
 
 var _ auth.SubjectObserver = (*Logger)(nil)
 
-func New(base *slog.Logger, producer, surface string) *Logger {
+func New(base *slog.Logger, producer string) *Logger {
 	if base == nil {
 		base = slog.Default()
 	}
-	return &Logger{base: base, producer: producer, surface: surface}
+	return &Logger{base: base, producer: producer}
 }
 
+// Observe writes the line. actor_id follows the audit trail's rule (the readable id when the
+// subject mechanism configures one, else the token subject) so the two streams can be joined;
+// actor_subject is always the raw subject, unique only within actor_issuer.
 func (l *Logger) Observe(ctx context.Context, subject *auth.SubjectContext) {
 	if subject == nil || subject.ID == "" {
 		return
 	}
+	actorID := subject.ReadableID
+	if actorID == "" {
+		actorID = subject.ID
+	}
+	actorType := subject.Type
+	if actorType == "" {
+		actorType = "unknown"
+	}
 	l.loggerFor(ctx).LogAttrs(ctx, slog.LevelInfo, Message,
-		slog.String("actor_id", subject.ID),
+		slog.String("actor_id", actorID),
+		slog.String("actor_subject", subject.ID),
 		slog.String("actor_issuer", subject.Issuer),
-		slog.String("actor_type", subject.Type),
-		slog.String("surface", l.surface),
+		slog.String("actor_type", actorType),
+		slog.String("surface", string(surfaceFrom(ctx))),
 		slog.String("producer", l.producer),
 	)
 }

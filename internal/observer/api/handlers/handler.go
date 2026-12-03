@@ -18,6 +18,7 @@ import (
 	"github.com/openchoreo/openchoreo/internal/observer/service"
 	"github.com/openchoreo/openchoreo/internal/server/middleware"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/audit"
+	"github.com/openchoreo/openchoreo/internal/server/middleware/auth/usagelog"
 	apilogger "github.com/openchoreo/openchoreo/internal/server/middleware/logger"
 )
 
@@ -209,6 +210,7 @@ func MCPMiddlewares(opts MCPMiddlewareOptions) ([]middleware.Middleware, error) 
 
 	return []middleware.Middleware{
 		opts.Auth401,
+		usagelog.WithSurface(audit.SurfaceMCP),
 		opts.JWTAuth,
 	}, nil
 }

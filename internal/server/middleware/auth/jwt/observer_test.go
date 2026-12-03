@@ -102,14 +102,17 @@ func TestObserverNotCalledOnRejectedRequest(t *testing.T) {
 	}
 }
 
-func TestObserverSkippedWithoutDetector(t *testing.T) {
+func TestObserverCalledWithClaimsOnlyWithoutDetector(t *testing.T) {
 	obs := &recordingObserver{}
 	mw := Middleware(Config{SigningKey: []byte(testSecret), ValidateIssuer: "test-issuer", Observer: obs})
 	rec := httptest.NewRecorder()
 	mw(okHandler()).ServeHTTP(rec, observerRequest(createTestToken(observerClaims())))
 
-	if rec.Code != http.StatusOK || len(obs.seen) != 0 {
+	if rec.Code != http.StatusOK || len(obs.seen) != 1 {
 		t.Fatalf("status = %d, observer calls = %d", rec.Code, len(obs.seen))
+	}
+	if obs.seen[0].ID != "user-42" || obs.seen[0].Issuer != "test-issuer" || obs.seen[0].Type != "" {
+		t.Errorf("observed subject = %+v", obs.seen[0])
 	}
 }
 

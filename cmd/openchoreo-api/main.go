@@ -196,9 +196,8 @@ func main() {
 	openapiHandler := openapihandlers.New(services, logger.With("component", "openapi-handlers"), &cfg)
 	strictHandler := gen.NewStrictHandler(openapiHandler, nil)
 
-	// Initialize JWT middleware, one instance per surface so the usage log can name it
-	jwtMiddleware := openapihandlers.InitJWTMiddleware(&cfg, logger, usageObserver(&cfg, logger, "rest"))
-	mcpJWTMiddleware := openapihandlers.InitJWTMiddleware(&cfg, logger, usageObserver(&cfg, logger, "mcp"))
+	// Initialize JWT middleware
+	jwtMiddleware := openapihandlers.InitJWTMiddleware(&cfg, logger, usageObserver(&cfg, logger))
 
 	// Initialize middlewares for OpenAPI handler
 	authMiddleware := auth.OpenAPIAuth(jwtMiddleware, gen.BearerAuthScopes)
@@ -251,7 +250,9 @@ func main() {
 			logger.Error("Failed to build MCP HTTP server", slog.Any("error", err))
 			os.Exit(1)
 		}
-		mcpHandler := middleware.Chain(mcpLoggerMw, mcpAuth401Mw, mcpJWTMiddleware)(mcpServer)
+		mcpHandler := middleware.Chain(
+			mcpLoggerMw, mcpAuth401Mw, usagelog.WithSurface(audit.SurfaceMCP), jwtMiddleware,
+		)(mcpServer)
 
 		baseMux.Handle("/mcp", mcpHandler)
 	}
@@ -499,9 +500,12 @@ func setupRuntime(
 	return rt, nil
 }
 
-func usageObserver(cfg *config.Config, logger *slog.Logger, surface string) auth.SubjectObserver {
+func usageObserver(cfg *config.Config, logger *slog.Logger) auth.SubjectObserver {
 	if !cfg.UsageLog.Enabled {
 		return nil
 	}
-	return usagelog.New(logger, "openchoreo-api", surface)
+	if len(cfg.Security.ToSubjectUserTypeConfigs()) == 0 {
+		logger.Warn("Usage log enabled without security.subjects; lines will carry actor_type=unknown")
+	}
+	return usagelog.New(logger, "openchoreo-api")
 }

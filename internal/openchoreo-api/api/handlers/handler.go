@@ -49,8 +49,7 @@ func InitJWTMiddleware(cfg *config.Config, logger *slog.Logger, observer auth.Su
 		var err error
 		resolver, err = jwt.NewResolver(subjectUserTypes)
 		if err != nil {
-			logger.Error("Failed to create OAuth2 user type resolver", "error", err)
-			// Continue without resolver - JWT middleware will still work but won't resolve SubjectContext
+			logger.Error("Failed to create OAuth2 user type resolver; subjects resolve without a type", "error", err)
 		}
 	}
 

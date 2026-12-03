@@ -2085,6 +2085,21 @@
           "required": [],
           "title": "tracingAdapter",
           "type": "object"
+        },
+        "usageLog": {
+          "additionalProperties": false,
+          "description": "Per-request USAGE-LOG line (actor id, issuer, type, surface) used to count distinct users from the component logs.",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "description": "Write the USAGE-LOG line for each authenticated request.",
+              "title": "enabled",
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "title": "usageLog",
+          "type": "object"
         }
       },
       "required": [],

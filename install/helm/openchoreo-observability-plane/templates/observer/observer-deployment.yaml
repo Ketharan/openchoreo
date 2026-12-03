@@ -83,9 +83,11 @@ spec:
         {{- end }}
         - configMapRef:
             name: observer-config
-        {{- if .Values.observer.extraEnvs }}
         env:
-        {{- toYaml .Values.observer.extraEnvs | nindent 8 }}
+        - name: USAGE_LOG_ENABLED
+          value: {{ if hasKey (.Values.observer.usageLog | default dict) "enabled" }}{{ .Values.observer.usageLog.enabled | quote }}{{ else }}"true"{{ end }}
+        {{- with .Values.observer.extraEnvs }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         volumeMounts:
         - name: auth-config
