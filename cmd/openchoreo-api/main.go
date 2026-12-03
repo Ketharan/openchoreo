@@ -196,8 +196,10 @@ func main() {
 	openapiHandler := openapihandlers.New(services, logger.With("component", "openapi-handlers"), &cfg)
 	strictHandler := gen.NewStrictHandler(openapiHandler, nil)
 
-	// Initialize JWT middleware
-	jwtMiddleware := openapihandlers.InitJWTMiddleware(&cfg, logger, usageObserver(&cfg, logger))
+	// Initialize JWT middleware. Every chain marks its surface outside it so the usage log
+	// never has to guess; the REST wrapper below is what all non-MCP routes use.
+	jwtCore := openapihandlers.InitJWTMiddleware(&cfg, logger, usageObserver(&cfg, logger))
+	jwtMiddleware := middleware.Chain(usagelog.WithSurface(audit.SurfaceREST), jwtCore)
 
 	// Initialize middlewares for OpenAPI handler
 	authMiddleware := auth.OpenAPIAuth(jwtMiddleware, gen.BearerAuthScopes)
@@ -232,7 +234,7 @@ func main() {
 		toolsets := buildMCPToolsets(&cfg, services, mcpLogger)
 
 		// MCP middleware chain:
-		//   logger → auth401 interceptor → JWT auth → handler
+		//   logger → auth401 interceptor → surface mark (mcp) → JWT auth → handler
 		mcpLoggerMw := apilogger.LoggerMiddleware(mcpLogger)
 		resourceMetadataURL := cfg.Server.PublicURL + "/.well-known/oauth-protected-resource"
 		mcpAuth401Mw := mcpmiddleware.Auth401Interceptor(resourceMetadataURL, cfg.Identity.MCPOAuthScopes)
@@ -250,9 +252,7 @@ func main() {
 			logger.Error("Failed to build MCP HTTP server", slog.Any("error", err))
 			os.Exit(1)
 		}
-		mcpHandler := middleware.Chain(
-			mcpLoggerMw, mcpAuth401Mw, usagelog.WithSurface(audit.SurfaceMCP), jwtMiddleware,
-		)(mcpServer)
+		mcpHandler := middleware.Chain(mcpLoggerMw, mcpAuth401Mw, usagelog.WithSurface(audit.SurfaceMCP), jwtCore)(mcpServer)
 
 		baseMux.Handle("/mcp", mcpHandler)
 	}
@@ -507,5 +507,5 @@ func usageObserver(cfg *config.Config, logger *slog.Logger) auth.SubjectObserver
 	if len(cfg.Security.ToSubjectUserTypeConfigs()) == 0 {
 		logger.Warn("Usage log enabled without security.subjects; lines will carry actor_type=unknown")
 	}
-	return usagelog.New(logger, "openchoreo-api")
+	return usagelog.New(logger, "openchoreo-api", cfg.Audit.MiddlewareConfig().ActorIDClaim)
 }

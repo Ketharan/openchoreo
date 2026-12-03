@@ -24,7 +24,9 @@ import (
 	"github.com/openchoreo/openchoreo/internal/observer/service"
 	servicemocks "github.com/openchoreo/openchoreo/internal/observer/service/mocks"
 	"github.com/openchoreo/openchoreo/internal/observer/types"
+	"github.com/openchoreo/openchoreo/internal/server/middleware/audit"
 	"github.com/openchoreo/openchoreo/internal/server/middleware/auth"
+	"github.com/openchoreo/openchoreo/internal/server/middleware/auth/usagelog"
 )
 
 const testIncidentID = "incident-42"
@@ -444,4 +446,28 @@ func TestQueryRawTracesAuditEvent(t *testing.T) {
 		"querySha256":    hex.EncodeToString(sum[:]),
 		"queryTruncated": false,
 	}}, event["request"])
+}
+
+func TestMCPMiddlewaresMarkSurfaceBeforeJWT(t *testing.T) {
+	t.Parallel()
+
+	var seenInJWT audit.Surface
+	jwtAuth := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			seenInJWT = usagelog.SurfaceFromContext(r.Context())
+			next.ServeHTTP(w, r)
+		})
+	}
+	passThrough := func(next http.Handler) http.Handler { return next }
+
+	middlewares, err := MCPMiddlewares(MCPMiddlewareOptions{Auth401: passThrough, JWTAuth: jwtAuth})
+	require.NoError(t, err)
+
+	var wrapped http.Handler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	for i := len(middlewares) - 1; i >= 0; i-- {
+		wrapped = middlewares[i](wrapped)
+	}
+	wrapped.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mcp", nil))
+
+	require.Equal(t, audit.SurfaceMCP, seenInJWT, "the surface mark must be visible inside the JWT middleware")
 }

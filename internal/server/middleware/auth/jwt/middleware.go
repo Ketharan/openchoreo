@@ -206,7 +206,9 @@ func Middleware(config Config) func(http.Handler) http.Handler {
 					"entitlement_claim", subjectCtx.EntitlementClaim,
 				)
 			} else {
-				notifyObserver(ctx, config, subjectFromClaims(claims))
+				if config.Observer != nil {
+					notifyObserver(ctx, config, subjectFromClaims(claims))
+				}
 				config.Logger.Debug("JWT authentication successful",
 					"path", r.URL.Path,
 					"method", r.Method,

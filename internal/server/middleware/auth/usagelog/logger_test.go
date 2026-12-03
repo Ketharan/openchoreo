@@ -41,8 +41,12 @@ func lines(t *testing.T, buf *bytes.Buffer) []map[string]any {
 
 func TestObserveWritesOneLineWithActorFields(t *testing.T) {
 	base, buf := newBufferLogger()
-	New(base, "openchoreo-api").Observe(context.Background(),
-		&auth.SubjectContext{ID: "sub-1", ReadableID: "alice", Issuer: "https://idp", Type: "user"})
+	subject := &auth.SubjectContext{ID: "sub-1", ReadableID: "alice", Issuer: "https://idp", Type: "user"}
+	ctx := auth.SetSubjectContext(context.Background(), subject)
+	var seen context.Context
+	WithSurface(audit.SurfaceREST)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { seen = r.Context() })).
+		ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx))
+	New(base, "openchoreo-api", "sub").Observe(seen, subject)
 
 	got := lines(t, buf)
 	if len(got) != 1 {
@@ -59,12 +63,12 @@ func TestObserveWritesOneLineWithActorFields(t *testing.T) {
 	}
 }
 
-func TestObserveFallsBackToSubjectAndUnknownType(t *testing.T) {
+func TestObserveWithoutResolverOrMarkLogsUnknowns(t *testing.T) {
 	base, buf := newBufferLogger()
-	New(base, "openchoreo-api").Observe(context.Background(), &auth.SubjectContext{ID: "sub-1", Issuer: "https://idp"})
+	New(base, "openchoreo-api", "sub").Observe(context.Background(), &auth.SubjectContext{ID: "sub-1", Issuer: "https://idp"})
 
 	got := lines(t, buf)
-	if len(got) != 1 || got[0]["actor_id"] != "sub-1" || got[0]["actor_type"] != "unknown" {
+	if len(got) != 1 || got[0]["actor_id"] != "sub-1" || got[0]["actor_type"] != "unknown" || got[0]["surface"] != "unknown" {
 		t.Fatalf("unexpected line: %v", got)
 	}
 }
@@ -79,7 +83,7 @@ func TestObserveUsesRequestLoggerAndSurfaceFromContext(t *testing.T) {
 		seen = r.Context()
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/mcp", nil).WithContext(ctx))
 
-	New(base, "observer").Observe(seen, &auth.SubjectContext{ID: "u", Type: "user"})
+	New(base, "observer", "sub").Observe(seen, &auth.SubjectContext{ID: "u", Type: "user"})
 
 	if baseBuf.Len() != 0 {
 		t.Fatal("line must go to the request logger, not the base logger")
@@ -92,7 +96,7 @@ func TestObserveUsesRequestLoggerAndSurfaceFromContext(t *testing.T) {
 
 func TestObserveIgnoresEmptySubject(t *testing.T) {
 	base, buf := newBufferLogger()
-	l := New(base, "openchoreo-api")
+	l := New(base, "openchoreo-api", "sub")
 
 	l.Observe(context.Background(), nil)
 	l.Observe(context.Background(), &auth.SubjectContext{Issuer: "https://idp"})

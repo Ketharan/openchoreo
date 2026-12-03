@@ -19,8 +19,8 @@ const Message = "USAGE-LOG"
 
 type surfaceKey struct{}
 
-// WithSurface marks every request passing through it as arriving on the given surface.
-// Requests without a mark are logged as REST.
+// WithSurface marks every request passing through it as arriving on the given surface. It
+// must sit outside the JWT middleware. Requests without a mark are logged as "unknown".
 func WithSurface(s audit.Surface) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -29,37 +29,42 @@ func WithSurface(s audit.Surface) func(http.Handler) http.Handler {
 	}
 }
 
-func surfaceFrom(ctx context.Context) audit.Surface {
+const SurfaceUnknown audit.Surface = "unknown"
+
+// SurfaceFromContext returns the mark set by WithSurface, or SurfaceUnknown.
+func SurfaceFromContext(ctx context.Context) audit.Surface {
 	if s, ok := ctx.Value(surfaceKey{}).(audit.Surface); ok && s != "" {
 		return s
 	}
-	return audit.SurfaceREST
+	return SurfaceUnknown
 }
 
 type Logger struct {
-	base     *slog.Logger
-	producer string
+	base         *slog.Logger
+	producer     string
+	actorIDClaim string
 }
 
 var _ auth.SubjectObserver = (*Logger)(nil)
 
-func New(base *slog.Logger, producer string) *Logger {
+// New takes the same actor id claim the audit middleware is configured with, so actor_id is
+// computed by the audit rule and the two streams agree.
+func New(base *slog.Logger, producer, actorIDClaim string) *Logger {
 	if base == nil {
 		base = slog.Default()
 	}
-	return &Logger{base: base, producer: producer}
+	return &Logger{base: base, producer: producer, actorIDClaim: actorIDClaim}
 }
 
-// Observe writes the line. actor_id follows the audit trail's rule (the readable id when the
-// subject mechanism configures one, else the token subject) so the two streams can be joined;
-// actor_subject is always the raw subject, unique only within actor_issuer.
+// Observe writes the line. The stable identity is the pair actor_issuer + actor_subject;
+// actor_id is the audit trail's display id for joining the two streams and is not unique.
 func (l *Logger) Observe(ctx context.Context, subject *auth.SubjectContext) {
 	if subject == nil || subject.ID == "" {
 		return
 	}
-	actorID := subject.ReadableID
-	if actorID == "" {
-		actorID = subject.ID
+	actorID := subject.ID
+	if _, ok := auth.GetSubjectContextFromContext(ctx); ok {
+		actorID = audit.ExtractActor(ctx, l.actorIDClaim).ID
 	}
 	actorType := subject.Type
 	if actorType == "" {
@@ -70,7 +75,7 @@ func (l *Logger) Observe(ctx context.Context, subject *auth.SubjectContext) {
 		slog.String("actor_subject", subject.ID),
 		slog.String("actor_issuer", subject.Issuer),
 		slog.String("actor_type", actorType),
-		slog.String("surface", string(surfaceFrom(ctx))),
+		slog.String("surface", string(SurfaceFromContext(ctx))),
 		slog.String("producer", l.producer),
 	)
 }

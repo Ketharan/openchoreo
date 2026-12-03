@@ -184,7 +184,8 @@ func ObserverMiddlewares(opts ObserverMiddlewareOptions) ([]gen.MiddlewareFunc, 
 type MCPMiddlewareOptions struct {
 	// Auth401 is mcpmiddleware.Auth401Interceptor in production.
 	Auth401 func(http.Handler) http.Handler
-	// JWTAuth is the same JWT middleware the public REST chain wraps.
+	// JWTAuth is the unwrapped JWT middleware the public REST chain also wraps; this chain
+	// adds its own surface mark in front of it.
 	JWTAuth func(http.Handler) http.Handler
 }
 
@@ -195,7 +196,7 @@ type MCPMiddlewareOptions struct {
 // the generated servers' slices. cmd/observer holds both conventions, which is
 // why this ordering lives here rather than inline at the call site:
 //
-//	logger → recovery → auth401 → jwt → handler
+//	logger → recovery → auth401 → surface mark (mcp) → jwt → handler
 //
 // No audit middleware here. The operation-level one needs the tool name and
 // arguments, which this chain only sees as a JSON-RPC body, so it is installed
