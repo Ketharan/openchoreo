@@ -58,13 +58,19 @@ func New(base *slog.Logger, producer, actorIDClaim string) *Logger {
 
 // Observe writes the line. The stable identity is the pair actor_issuer + actor_subject;
 // actor_id is the audit trail's display id for joining the two streams and is not unique.
+// A token without sub still gets a line, named by actor_id alone, as in the audit trail.
 func (l *Logger) Observe(ctx context.Context, subject *auth.SubjectContext) {
-	if subject == nil || subject.ID == "" {
+	if subject == nil {
 		return
 	}
 	actorID := subject.ID
 	if _, ok := auth.GetSubjectContextFromContext(ctx); ok {
 		actorID = audit.ExtractActor(ctx, l.actorIDClaim).ID
+	} else if actorID == "" {
+		actorID = subject.ReadableID
+	}
+	if actorID == "" || actorID == "unknown" {
+		return
 	}
 	actorType := subject.Type
 	if actorType == "" {
