@@ -507,5 +507,5 @@ func usageObserver(cfg *config.Config, logger *slog.Logger) auth.SubjectObserver
 	if len(cfg.Security.ToSubjectUserTypeConfigs()) == 0 {
 		logger.Warn("Usage log enabled without security.subjects; lines will carry actor_type=unknown")
 	}
-	return usagelog.New(logger, "openchoreo-api", cfg.Audit.MiddlewareConfig().ActorIDClaim)
+	return usagelog.New(logger, "openchoreo-api")
 }

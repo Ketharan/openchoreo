@@ -40,36 +40,23 @@ func SurfaceFromContext(ctx context.Context) audit.Surface {
 }
 
 type Logger struct {
-	base         *slog.Logger
-	producer     string
-	actorIDClaim string
+	base     *slog.Logger
+	producer string
 }
 
 var _ auth.SubjectObserver = (*Logger)(nil)
 
-// New takes the same actor id claim the audit middleware is configured with, so actor_id is
-// computed by the audit rule and the two streams agree.
-func New(base *slog.Logger, producer, actorIDClaim string) *Logger {
+func New(base *slog.Logger, producer string) *Logger {
 	if base == nil {
 		base = slog.Default()
 	}
-	return &Logger{base: base, producer: producer, actorIDClaim: actorIDClaim}
+	return &Logger{base: base, producer: producer}
 }
 
-// Observe writes the line. The stable identity is the pair actor_issuer + actor_subject;
-// actor_id is the audit trail's display id for joining the two streams and is not unique.
-// A token without sub still gets a line, named by actor_id alone, as in the audit trail.
+// Observe writes the line. The identity is the pair actor_issuer + actor_subject, the same
+// values the audit trail records; no readable name or e-mail is logged.
 func (l *Logger) Observe(ctx context.Context, subject *auth.SubjectContext) {
-	if subject == nil {
-		return
-	}
-	actorID := subject.ID
-	if _, ok := auth.GetSubjectContextFromContext(ctx); ok {
-		actorID = audit.ExtractActor(ctx, l.actorIDClaim).ID
-	} else if actorID == "" {
-		actorID = subject.ReadableID
-	}
-	if actorID == "" || actorID == "unknown" {
+	if subject == nil || subject.ID == "" {
 		return
 	}
 	actorType := subject.Type
@@ -77,7 +64,6 @@ func (l *Logger) Observe(ctx context.Context, subject *auth.SubjectContext) {
 		actorType = "unknown"
 	}
 	l.loggerFor(ctx).LogAttrs(ctx, slog.LevelInfo, Message,
-		slog.String("actor_id", actorID),
 		slog.String("actor_subject", subject.ID),
 		slog.String("actor_issuer", subject.Issuer),
 		slog.String("actor_type", actorType),

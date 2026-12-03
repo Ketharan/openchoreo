@@ -930,5 +930,5 @@ func usageObserver(cfg *config.Config, logger *slog.Logger) auth.SubjectObserver
 	if len(cfg.Auth.SubjectTypes) == 0 {
 		logger.Warn("Usage log enabled without auth.subject_types; lines will carry actor_type=unknown")
 	}
-	return usagelog.New(logger, "observer", cfg.Audit.MiddlewareConfig().ActorIDClaim)
+	return usagelog.New(logger, "observer")
 }
