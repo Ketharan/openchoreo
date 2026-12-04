@@ -213,6 +213,6 @@ audit:
     id_claim: "sub"
 
 usage_log:
-  # Write one USAGE-LOG line per authenticated request (actor id, issuer, type, surface),
+  # Write one USAGE-LOG line per authenticated request (actor subject, issuer, type, surface),
   # used to count distinct users from the component logs.
   enabled: true

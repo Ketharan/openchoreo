@@ -2073,7 +2073,7 @@ openchoreoApi:
         idClaim: "username"
     # @schema
     # type: object
-    # description: Per-request USAGE-LOG line (actor id, issuer, type, surface) used to count distinct users from the component logs.
+    # description: Per-request USAGE-LOG line (actor subject, issuer, type, surface) used to count distinct users from the component logs.
     # @schema
     usageLog:
       # @schema
